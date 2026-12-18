@@ -1,0 +1,194 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --brand-primary: #167786;
+    --brand-primary-dark: #105b67;
+    --brand-primary-soft: #eaf5f7;
+  }
+
+  body {
+    font-family: "Inter", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+}
+
+.font-mono-tabular {
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes notice-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-notice-marquee {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: notice-marquee 38s linear infinite;
+}
+
+.animate-notice-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes department-modal-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes department-modal-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.department-modal-backdrop {
+  animation: department-modal-fade-in 180ms ease-out both;
+}
+
+.department-modal-panel {
+  animation: department-modal-slide-in 220ms ease-out both;
+}
+
+@keyframes doctor-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.homepage-home-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "leadership"
+    "appointment"
+    "features"
+    "doctors";
+  gap: 1.5rem;
+}
+
+.homepage-home-layout-no-leadership {
+  grid-template-areas:
+    "appointment"
+    "features"
+    "doctors";
+}
+
+.homepage-leadership {
+  grid-area: leadership;
+}
+
+.homepage-leadership-image {
+  will-change: transform;
+}
+
+.homepage-leadership-image-active {
+  animation: homepage-leadership-image-zoom-out 5s ease-in-out 1 forwards;
+}
+
+@keyframes homepage-leadership-image-zoom-out {
+  from {
+    transform: scale(1.15);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.homepage-appointment {
+  grid-area: appointment;
+}
+
+.homepage-features {
+  grid-area: features;
+}
+
+.homepage-doctors {
+  grid-area: doctors;
+}
+
+.doctor-marquee {
+  overflow: hidden;
+}
+
+.doctor-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: doctor-marquee 45s linear infinite;
+}
+
+.doctor-marquee:hover .doctor-marquee-track,
+.doctor-marquee:focus-within .doctor-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (min-width: 1024px) {
+  .homepage-home-layout:not(.homepage-home-layout-no-leadership) {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    grid-template-areas:
+      "leadership appointment"
+      "features appointment"
+      "doctors appointment";
+  }
+
+  .homepage-home-layout-no-leadership {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-notice-marquee,
+  .doctor-marquee-track,
+  .homepage-leadership-image,
+  .homepage-leadership-image-active,
+  .department-modal-backdrop,
+  .department-modal-panel {
+    animation: none;
+  }
+
+  .doctor-marquee-duplicate {
+    display: none;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .print-slip,
+  .print-slip * {
+    visibility: visible !important;
+  }
+  .print-slip {
+    position: absolute !important;
+    inset: 0 !important;
+    background: #ffffff !important;
+  }
+  .print-slip-panel {
+    box-shadow: none !important;
+  }
+}

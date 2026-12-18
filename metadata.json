@@ -1,0 +1,6 @@
+{
+  "name": "রিলায়েন্স স্পেশালাইজড হাসপাতাল — Reliance Specialized Hospital",
+  "description": "রিলায়েন্স স্পেশালাইজড হাসপাতাল, সরদারপাড়া, জামালপুর — অনলাইন অ্যাপয়েন্টমেন্ট, লাইভ সিরিয়াল কিউ এবং হাসপাতাল ব্যবস্থাপনা সিস্টেম।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
