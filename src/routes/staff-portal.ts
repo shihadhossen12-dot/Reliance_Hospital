@@ -129,10 +129,7 @@ staffPortalRouter.post('/check-in', requireStaffSession, async (req: AdminAuthRe
       status,
       remarks: status === 'late' ? 'Self check-in (Late)' : 'Self check-in',
     })
-    .onConflictDoUpdate({
-      target: [staffAttendance.staffId, staffAttendance.attendanceDate],
-      set: { checkInTime: nowHHMM, status, updatedAt: new Date() },
-    })
+    .onDuplicateKeyUpdate({ set: { checkInTime: nowHHMM, status, updatedAt: new Date() } })
     .returning();
 
   await recordAuditLog({

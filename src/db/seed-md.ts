@@ -37,6 +37,14 @@ async function isEmpty(table: Parameters<typeof db.select>[0] extends never ? ne
   return Number(res[0]?.count ?? 0) === 0;
 }
 
+async function runSeedBlock(label: string, seed: () => Promise<void>): Promise<void> {
+  try {
+    await seed();
+  } catch (error) {
+    console.error(`[seed:${label}] failed:`, error);
+  }
+}
+
 function daysAgoIso(days: number): string {
   const today = getDhakaToday();
   const [y, m, d] = today.split('-').map(Number);
@@ -50,25 +58,11 @@ function currentMonthKey(): string {
 
 export async function ensureEnterpriseSeeded(): Promise<void> {
   try {
-    await db.delete(patients).where(
-      sql`${patients.patientCode} in ('PAT-2601', 'PAT-2602', 'PAT-2603', 'PAT-2604', 'PAT-2605')`,
-    );
-    await db.delete(staff).where(
-      sql`${staff.employeeCode} in ('EMP-101', 'EMP-102', 'EMP-103', 'EMP-104', 'EMP-105', 'EMP-106', 'EMP-107', 'EMP-108')`,
-    );
-    await db.delete(wardsBeds).where(
-      sql`${wardsBeds.bedCode} in ('GEN-101', 'GEN-102', 'GEN-103', 'CAB-201', 'CAB-202', 'CAB-203', 'ICU-01', 'ICU-02', 'EMG-01', 'EMG-02')`,
-    );
-    await db.delete(emergencyCases).where(
-      sql`${emergencyCases.caseCode} in ('ER-901', 'ER-902')`,
-    );
-    await db.delete(financeTransactions).where(
-      sql`${financeTransactions.txnCode} like 'TXN-500%'`,
-    );
     const today = getDhakaToday();
     const monthKey = currentMonthKey();
 
     // 1. Role permissions
+    await runSeedBlock('role permissions', async () => {
     if (await isEmpty(rolePermissions)) {
       await db.insert(rolePermissions).values(
         ROLE_PERMISSION_DEFAULTS.map((r) => ({
@@ -79,8 +73,10 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
         })),
       );
     }
+    });
 
     // 2. Admin accounts (MD Syed Selim Zaman with password Relience@99 + sample role accounts)
+    await runSeedBlock('admin accounts', async () => {
     if (await isEmpty(adminAccounts)) {
       const mdPassword = process.env['MD_ADMIN_PASSWORD'] || 'Relience@99';
       await db.insert(adminAccounts).values([
@@ -131,8 +127,10 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
         },
       ]);
     }
+    });
 
     // 3. System Settings
+    await runSeedBlock('system settings', async () => {
     if (await isEmpty(systemSettings)) {
       await db.insert(systemSettings).values({
         securityRequire2FA: false,
@@ -141,8 +139,10 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
         earlyLeaveThresholdTime: '15:45',
       });
     }
+    });
 
     // 4. Hospital Settings (Public Website)
+    await runSeedBlock('hospital settings', async () => {
     if (await isEmpty(hospitalSettings)) {
       await db.insert(hospitalSettings).values({
         hospitalNameBn: 'রিলায়েন্স স্পেশালাইজড হাসপাতাল',
@@ -156,8 +156,10 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
           'জামালপুরের সরদারপাড়ায় অবস্থিত রিলায়েন্স স্পেশালাইজড হাসপাতাল আধুনিক চিকিৎসা প্রযুক্তি, অভিজ্ঞ বিশেষজ্ঞ চিকিৎসক ও ২৪ ঘণ্টা জরুরি ও আইসিইউ সেবা নিশ্চিত করে আসছে।',
       });
     }
+    });
 
     // 5. Public notices, services, campaigns, healthTips, gallery, reviews
+    await runSeedBlock('public content', async () => {
     if (await isEmpty(notices)) {
       await db.insert(notices).values([
         {
@@ -300,10 +302,15 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
         },
       ]);
     }
+    });
 
     // Load existing doctors and departments to link realistic operational records
-    const allDoctors = await db.select().from(doctors);
-    const allDepts = await db.select().from(departments);
+    let allDoctors: (typeof doctors.$inferSelect)[] = [];
+    let allDepts: (typeof departments.$inferSelect)[] = [];
+    await runSeedBlock('doctor and department references', async () => {
+      allDoctors = await db.select().from(doctors);
+      allDepts = await db.select().from(departments);
+    });
     const doc1 = allDoctors[0]?.id ?? null;
     const doc2 = allDoctors[1]?.id ?? doc1;
     const doc3 = allDoctors[2]?.id ?? doc1;
@@ -312,7 +319,8 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
     const dept3 = allDepts[2]?.id ?? dept1;
 
     // 6. Staff members & HR records
-    if (false) {
+    await runSeedBlock('staff and HR', async () => {
+    if (process.env['SEED_DEMO_DATA'] === 'true' && (await isEmpty(staff))) {
       const defaultStaffPwd = hashPassword('Staff@123');
       const insertedStaff = await db
         .insert(staff)
@@ -488,7 +496,7 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
 
       // Seed payroll for current month
       await db.insert(staffPayroll).values(
-        insertedStaff.map((s, idx) => {
+        insertedStaff.map((s: any, idx: number) => {
           const base = Number(s.baseSalary);
           const allow = Number(s.allowance);
           const bonus = idx % 3 === 0 ? 1500 : 0;
@@ -503,15 +511,18 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
             deductions: ded.toFixed(2),
             netSalary: net.toFixed(2),
             paymentStatus: idx < 5 ? 'paid' : 'pending',
-            paidAt: idx < 5 ? new Date() : null,
+            paidAt: idx < 5 ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null,
             notes: idx < 5 ? 'Disbursed via bank transfer' : 'Pending MD approval',
           };
         }),
       );
     }
 
+    });
+
     // 7. Patients & Beds & Emergency
-    if (false) {
+    await runSeedBlock('patients and emergency', async () => {
+    if (process.env['SEED_DEMO_DATA'] === 'true' && (await isEmpty(patients))) {
       const insertedPatients = await db
         .insert(patients)
         .values([
@@ -592,15 +603,15 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
         const insertedBeds = await db
           .insert(wardsBeds)
           .values([
-            { bedCode: 'GEN-101', wardName: 'Male General Ward', bedType: 'General', dailyCharge: '1200.00', status: 'occupied', patientId: insertedPatients[0].id, patientName: insertedPatients[0].fullName, doctorId: doc1, admittedAt: new Date(), notes: 'BP monitoring every 4h' },
+            { bedCode: 'GEN-101', wardName: 'Male General Ward', bedType: 'General', dailyCharge: '1200.00', status: 'occupied', patientId: insertedPatients[0].id, patientName: insertedPatients[0].fullName, doctorId: doc1, admittedAt: new Date().toISOString().slice(0, 19).replace('T', ' '), notes: 'BP monitoring every 4h' },
             { bedCode: 'GEN-102', wardName: 'Male General Ward', bedType: 'General', dailyCharge: '1200.00', status: 'available' },
             { bedCode: 'GEN-103', wardName: 'Female General Ward', bedType: 'General', dailyCharge: '1200.00', status: 'available' },
-            { bedCode: 'CAB-201', wardName: 'Deluxe Cabin Wing', bedType: 'Cabin', dailyCharge: '3500.00', status: 'occupied', patientId: insertedPatients[1].id, patientName: insertedPatients[1].fullName, doctorId: doc2, admittedAt: new Date(), notes: 'VIP Maternity Care' },
+            { bedCode: 'CAB-201', wardName: 'Deluxe Cabin Wing', bedType: 'Cabin', dailyCharge: '3500.00', status: 'occupied', patientId: insertedPatients[1].id, patientName: insertedPatients[1].fullName, doctorId: doc2, admittedAt: new Date().toISOString().slice(0, 19).replace('T', ' '), notes: 'VIP Maternity Care' },
             { bedCode: 'CAB-202', wardName: 'Deluxe Cabin Wing', bedType: 'Cabin', dailyCharge: '3500.00', status: 'available' },
             { bedCode: 'CAB-203', wardName: 'Deluxe Cabin Wing', bedType: 'Cabin', dailyCharge: '3500.00', status: 'maintenance', notes: 'AC servicing' },
-            { bedCode: 'ICU-01', wardName: 'Intensive Care Unit', bedType: 'ICU', dailyCharge: '8500.00', status: 'occupied', patientId: insertedPatients[3].id, patientName: insertedPatients[3].fullName, doctorId: doc1, admittedAt: new Date(), notes: 'Oxygen & cardiac monitor' },
+            { bedCode: 'ICU-01', wardName: 'Intensive Care Unit', bedType: 'ICU', dailyCharge: '8500.00', status: 'occupied', patientId: insertedPatients[3].id, patientName: insertedPatients[3].fullName, doctorId: doc1, admittedAt: new Date().toISOString().slice(0, 19).replace('T', ' '), notes: 'Oxygen & cardiac monitor' },
             { bedCode: 'ICU-02', wardName: 'Intensive Care Unit', bedType: 'ICU', dailyCharge: '8500.00', status: 'available' },
-            { bedCode: 'EMG-01', wardName: 'Emergency Bay', bedType: 'Emergency', dailyCharge: '2000.00', status: 'occupied', patientName: 'রফিক আহমেদ', doctorId: doc3, admittedAt: new Date(), notes: 'Road accident observation' },
+            { bedCode: 'EMG-01', wardName: 'Emergency Bay', bedType: 'Emergency', dailyCharge: '2000.00', status: 'occupied', patientName: 'রফিক আহমেদ', doctorId: doc3, admittedAt: new Date().toISOString().slice(0, 19).replace('T', ' '), notes: 'Road accident observation' },
             { bedCode: 'EMG-02', wardName: 'Emergency Bay', bedType: 'Emergency', dailyCharge: '2000.00', status: 'available' },
           ])
           .returning();
@@ -653,8 +664,11 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
       ]);
     }
 
+    });
+
     // 8. Finance Transactions
-    if (false) {
+    await runSeedBlock('finance transactions', async () => {
+    if (process.env['SEED_DEMO_DATA'] === 'true' && (await isEmpty(financeTransactions))) {
       await db.insert(financeTransactions).values([
         { txnCode: 'TXN-5001', type: 'income', category: 'consultation', title: 'OPD Specialist Consultation Fees (Batch)', amount: '18500.00', paymentMethod: 'cash', status: 'paid', doctorId: doc1, departmentId: dept1, recordedBy: 'Reception Desk', txnDate: today },
         { txnCode: 'TXN-5002', type: 'income', category: 'pathology', title: 'CBC, Lipid Profile & ECG Lab Billing', amount: '14200.00', paymentMethod: 'bkash', status: 'paid', patientName: 'মোঃ সোহেল রানা', departmentId: dept2, recordedBy: 'Lab Billing', txnDate: today },
@@ -669,7 +683,10 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
       ]);
     }
 
+    });
+
     // 9. Operations: Pharmacy, Lab, Inventory, Equipment
+    await runSeedBlock('operations', async () => {
     if (await isEmpty(pharmacyMedicines)) {
       await db.insert(pharmacyMedicines).values([
         { medicineCode: 'MED-001', name: 'Napa Extra 500mg', genericName: 'Paracetamol + Caffeine', category: 'Analgesic', manufacturer: 'Beximco Pharma', stockQty: 420, reorderLevel: 100, unitPrice: '2.50', expiryDate: '2028-06-30', batchNo: 'BX-8841' },
@@ -682,7 +699,7 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
 
     if (await isEmpty(labTests)) {
       await db.insert(labTests).values([
-        { testCode: 'LAB-301', patientName: 'মোঃ সোহেল রানা', patientPhone: '01912345603', doctorName: 'ডাঃ মাহবুব বাপ্পী', testName: 'Complete Blood Count (CBC)', category: 'Hematology', fee: '450.00', status: 'completed', resultSummary: 'Hb: 13.8 g/dL, WBC: 7,400/cumm — Normal', orderedDate: today, completedAt: new Date() },
+        { testCode: 'LAB-301', patientName: 'মোঃ সোহেল রানা', patientPhone: '01912345603', doctorName: 'ডাঃ মাহবুব বাপ্পী', testName: 'Complete Blood Count (CBC)', category: 'Hematology', fee: '450.00', status: 'completed', resultSummary: 'Hb: 13.8 g/dL, WBC: 7,400/cumm — Normal', orderedDate: today, completedAt: new Date().toISOString().slice(0, 19).replace('T', ' ') },
         { testCode: 'LAB-302', patientName: 'আব্দুল মালেক', patientPhone: '01712345601', doctorName: 'ডাঃ মাহবুব বাপ্পী', testName: '12-Lead ECG & Troponin-I', category: 'Cardiology', fee: '1600.00', status: 'processing', orderedDate: today },
         { testCode: 'LAB-303', patientName: 'রাহেলা আক্তার', patientPhone: '01612345604', doctorName: 'ডাঃ সাকেরা ফেরদৌস', testName: 'ABG & Chest X-Ray PA', category: 'Radiology & Critical', fee: '1800.00', status: 'sample_collected', orderedDate: today },
         { testCode: 'LAB-304', patientName: 'ফাতেমা বেগম', patientPhone: '01812345602', doctorName: 'ডাঃ পুনম', testName: 'HbA1c & Serum Creatinine', category: 'Biochemistry', fee: '1100.00', status: 'pending', orderedDate: today },
@@ -707,7 +724,10 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
       ]);
     }
 
+    });
+
     // 10. Notifications & Audit Logs
+    await runSeedBlock('notifications and audit logs', async () => {
     if (await isEmpty(notifications)) {
       await db.insert(notifications).values([
         {
@@ -756,8 +776,11 @@ export async function ensureEnterpriseSeeded(): Promise<void> {
       ]);
     }
 
-    await ensureDoctorPortalSeeded();
+    });
+
+    await runSeedBlock('doctor portal', ensureDoctorPortalSeeded);
   } catch (err) {
-    console.error('Enterprise seed check failed:', err);
+    console.error('[seed:enterprise setup] failed:', err);
   }
 }
+

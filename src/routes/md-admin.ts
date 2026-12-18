@@ -535,10 +535,7 @@ mdAdminRouter.post('/schedules', requireAdminSession, requirePermission('hospita
     const saved = await db
       .insert(doctorSchedules)
       .values({ doctorId, dayOfWeek, startTime, endTime, slotMinutes, maxPatients, isActive: true })
-      .onConflictDoUpdate({
-        target: [doctorSchedules.doctorId, doctorSchedules.dayOfWeek, doctorSchedules.startTime],
-        set: { endTime, slotMinutes, maxPatients, isActive: true },
-      })
+      .onDuplicateKeyUpdate({ set: { endTime, slotMinutes, maxPatients, isActive: true } })
       .returning();
     await recordAuditLog({ req, action: 'SCHEDULE_SAVED', module: 'hospital', targetId: saved[0].id });
     res.status(201).json({ schedule: saved[0] });
@@ -632,10 +629,7 @@ mdAdminRouter.put('/doctor-requests/schedules/:id', requireAdminSession, require
         maxPatients: updated.maxPatients || 20,
         isActive: true,
       })
-      .onConflictDoUpdate({
-        target: [doctorSchedules.doctorId, doctorSchedules.dayOfWeek, doctorSchedules.startTime],
-        set: { endTime: updated.endTime, slotMinutes: updated.slotMinutes || 15, maxPatients: updated.maxPatients || 20, isActive: true },
-      });
+      .onDuplicateKeyUpdate({ set: { endTime: updated.endTime, slotMinutes: updated.slotMinutes || 15, maxPatients: updated.maxPatients || 20, isActive: true } });
   }
   if (updated) {
     await db.insert(doctorNotifications).values({
@@ -1215,8 +1209,7 @@ mdAdminRouter.post('/hr/attendance', requireAdminSession, requirePermission('hr:
         earlyLeave: Boolean(b.earlyLeave),
         remarks: b.remarks ? String(b.remarks).trim() : null,
       })
-      .onConflictDoUpdate({
-        target: [staffAttendance.staffId, staffAttendance.attendanceDate],
+      .onDuplicateKeyUpdate({
         set: {
           checkInTime: b.checkInTime || null,
           checkOutTime: b.checkOutTime || null,
@@ -1262,10 +1255,7 @@ mdAdminRouter.put('/hr/leaves/:id/review', requireAdminSession, requirePermissio
           status: 'leave',
           remarks: `Approved ${leave.leaveType} leave`,
         })
-        .onConflictDoUpdate({
-          target: [staffAttendance.staffId, staffAttendance.attendanceDate],
-          set: { status: 'leave', remarks: `Approved ${leave.leaveType} leave`, updatedAt: new Date() },
-        });
+        .onDuplicateKeyUpdate({ set: { status: 'leave', remarks: `Approved ${leave.leaveType} leave`, updatedAt: new Date() } });
     }
 
     await recordAuditLog({ req, action: `LEAVE_${decision.toUpperCase()}`, module: 'hr', targetId: id });
@@ -1301,8 +1291,7 @@ mdAdminRouter.post('/hr/payroll', requireAdminSession, requirePermission('hr:pay
         paidAt: paymentStatus === 'paid' ? new Date() : null,
         notes: b.notes ? String(b.notes).trim() : null,
       })
-      .onConflictDoUpdate({
-        target: [staffPayroll.staffId, staffPayroll.salaryMonth],
+      .onDuplicateKeyUpdate({
         set: {
           baseSalary: baseSalary.toFixed(2),
           allowances: allowances.toFixed(2),
@@ -1332,7 +1321,7 @@ mdAdminRouter.post('/hr/payroll', requireAdminSession, requirePermission('hr:pay
           recordedBy: req.adminSession!.fullName,
           txnDate: getDhakaToday(),
         })
-        .onConflictDoNothing();
+        .ignore();
     }
 
     await recordAuditLog({ req, action: 'PAYROLL_SAVED', module: 'hr', targetId: `${staffId}:${salaryMonth}`, details: `Net: ${netSalary}, Status: ${paymentStatus}` });

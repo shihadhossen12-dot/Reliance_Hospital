@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ilike, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, like, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   appointments,
@@ -247,7 +247,7 @@ export async function createAppointmentTransactional(input: BookAppointmentInput
           ),
         );
 
-      const validSlot = schedRows.some((s) =>
+      const validSlot = schedRows.some((s: any) =>
         generateTimeSlots(s.startTime, s.endTime, s.slotMinutes, s.maxPatients).includes(input.timeSlot),
       );
       if (!validSlot) {
@@ -302,8 +302,8 @@ export async function createAppointmentTransactional(input: BookAppointmentInput
       };
     });
   } catch (error: unknown) {
-    const pgErr = error as { code?: string; message?: string };
-    if (pgErr?.code === '23505') {
+    const dbErr = error as { code?: string | number; errno?: number; message?: string };
+    if (dbErr?.code === '23505' || dbErr?.code === 'ER_DUP_ENTRY' || dbErr?.errno === 1062 || dbErr?.code === 1062) {
       throw new Error('দুঃখিত, এই সময় স্লটটি ইতিমধ্যে বুক হয়ে গেছে। অনুগ্রহ করে অন্য স্লট নির্বাচন করুন।', {
         cause: error,
       });
@@ -418,10 +418,7 @@ export async function getOrSyncUser(uid: string, email: string, displayName?: st
         role: assignedRole,
         lastLogin: new Date(),
       })
-      .onConflictDoUpdate({
-        target: users.uid,
-        set: { email, lastLogin: new Date() },
-      })
+      .onDuplicateKeyUpdate({ set: { email, lastLogin: new Date() } })
       .returning();
 
     return inserted[0];
@@ -441,9 +438,9 @@ export async function getReceptionAppointments(dateStr: string, doctorId?: numbe
       const term = `%${search.trim()}%`;
       conditions.push(
         or(
-          ilike(appointments.patientName, term),
-          ilike(appointments.mobile, term),
-          ilike(appointments.appointmentCode, term),
+          like(appointments.patientName, term),
+          like(appointments.mobile, term),
+          like(appointments.appointmentCode, term),
         )!,
       );
     }

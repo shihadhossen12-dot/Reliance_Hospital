@@ -157,8 +157,8 @@ export async function ensureDoctorPortalSeeded(): Promise<void> {
             status,
             bookingSource: k % 2 === 0 ? 'online' : 'reception',
             activeSlotKey: `${doc.id}|${targetDate}|${slot}`,
-            calledAt: status === 'called' || status === 'done' ? new Date() : null,
-            completedAt: status === 'done' ? new Date() : null,
+            calledAt: status === 'called' || status === 'done' ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null,
+            completedAt: status === 'done' ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null,
           });
           seq++;
         }
@@ -186,14 +186,14 @@ export async function ensureDoctorPortalSeeded(): Promise<void> {
             status: 'done',
             bookingSource: 'online',
             activeSlotKey: `${doc.id}|${pDate}|${slot}`,
-            calledAt: new Date(),
-            completedAt: new Date(),
+            calledAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+            completedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
           });
           seq++;
         }
       }
       if (apptRows.length > 0) {
-        await db.insert(appointments).values(apptRows).onConflictDoNothing();
+        await db.insert(appointments).ignore().values(apptRows);
       }
     }
 
@@ -298,7 +298,7 @@ export async function ensureDoctorPortalSeeded(): Promise<void> {
             followUpDate: offsetIsoDate(7),
             status: 'finalized',
             version: 1,
-            finalizedAt: new Date(),
+            finalizedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
           })
           .returning();
 
@@ -399,3 +399,4 @@ export async function ensureDoctorPortalSeeded(): Promise<void> {
     console.error('Doctor portal seed check failed:', err);
   }
 }
+

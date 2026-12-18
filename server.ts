@@ -72,7 +72,7 @@ function hasRole(userRole: string, allowed: UserRole[]): boolean {
 // ============================================================
 
 app.get('/api/public/home', async (_req, res) => {
-  const requiredDatabaseConfig = ['SQL_HOST', 'SQL_USER', 'SQL_PASSWORD', 'SQL_DB_NAME'];
+ const requiredDatabaseConfig = ['MYSQL_HOST', 'MYSQL_USER', 'MYSQL_PASSWORD', 'MYSQL_DB_NAME'];
   const missingDatabaseConfig = requiredDatabaseConfig.filter((key) => !process.env[key]);
   if (missingDatabaseConfig.length > 0) {
     console.error(`Public home data unavailable; missing database configuration: ${missingDatabaseConfig.join(', ')}`);
@@ -398,10 +398,7 @@ app.post('/api/chairman/schedules', requireAuth, async (req: AuthRequest, res) =
     const inserted = await db
       .insert(doctorSchedules)
       .values({ doctorId, dayOfWeek, startTime, endTime, slotMinutes, maxPatients, isActive: true })
-      .onConflictDoUpdate({
-        target: [doctorSchedules.doctorId, doctorSchedules.dayOfWeek, doctorSchedules.startTime],
-        set: { endTime, slotMinutes, maxPatients, isActive: true },
-      })
+      .onDuplicateKeyUpdate({ set: { endTime, slotMinutes, maxPatients, isActive: true } })
       .returning();
     res.status(201).json({ schedule: inserted[0] });
   } catch (error) {
@@ -857,8 +854,7 @@ app.post('/api/attendance/mark', requireAuth, async (req: AuthRequest, res) => {
         remarks,
         recordedBy: dbUser.id,
       })
-      .onConflictDoUpdate({
-        target: [staffAttendance.staffId, staffAttendance.attendanceDate],
+      .onDuplicateKeyUpdate({
         set: {
           checkInTime,
           checkOutTime,
@@ -1067,4 +1063,8 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env['VERCEL']) {
+  startServer();
+}
+
+export default app;
